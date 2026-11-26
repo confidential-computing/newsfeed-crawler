@@ -207,6 +207,53 @@ DEDUP_TEXT_OVERLAP = 0.8
 DEDUP_MIN_SHINGLES = 40
 
 
+# Google News sometimes re-dates an old story: HPCwire's copy of OPAQUE's
+# February 2026 Series B came through dated 2026-11-20. Article pages can't
+# be checked (Google News links lead to a consent page, and many outlets
+# block the crawler), but feeds often list an older copy of the same story
+# with its real date. An in-window article is dropped as resurfaced when a
+# feed entry published at least STALE_STORY_DAYS before the window has a
+# similar title (Jaccard >= DEDUP_TITLE_SIMILARITY) sharing a figure
+# ("$24M", "300m"; years don't count): the figures tell one funding round
+# or result from the next, and keep evergreen titles ("What is confidential
+# computing?") and monthly or yearly series ("Newsletter: June 2026" /
+# "November 2026") from being caught.
+STALE_STORY_DAYS = 60
+
+
+def drop_resurfaced_stories(categorized, older):
+    """
+    Remove articles that repeat a story from *older* (dicts with title and
+    url, published long before the window). Returns (categorized, dropped
+    [(article, older entry)]).
+    """
+    old = []
+    for entry in older:
+        tokens = _title_tokens(_dedup_title(entry))
+        # A year is no figure: "Newsletter: June 2026" / "November 2026".
+        figures = {t for t in tokens if any(ch.isdigit() for ch in t)
+                   and not re.fullmatch(r"(?:19|20)\d\d", t)}
+        if figures:
+            old.append((tokens, figures, entry))
+    dropped = []
+    if not old:
+        return categorized, dropped
+    kept = {}
+    for bucket, articles in categorized.items():
+        kept[bucket] = []
+        for article in articles:
+            tokens = _title_tokens(_dedup_title(article))
+            match = next((entry for old_tokens, figures, entry in old
+                          if figures & tokens and tokens and
+                          len(tokens & old_tokens) / len(tokens | old_tokens)
+                          >= DEDUP_TITLE_SIMILARITY), None)
+            if match:
+                dropped.append((article, match))
+            else:
+                kept[bucket].append(article)
+    return kept, dropped
+
+
 def _shingles(text, n=5):
     words = re.findall(r"\w+", (text or "").lower())
     return {" ".join(words[i:i + n]) for i in range(len(words) - n + 1)}
@@ -2001,9 +2048,9 @@ _CONTEXT_TERMS = (
 # secure, processor, memory, attestation, virtual(isation), cloud,
 # vulnerability.
 _CONTEXT_TERMS_JA = (
-    r"インテル|エンクレーブ|暗号|機密|セキュア|プロセッサ|メモリ|アテステーション|"
-    r"仮想|クラウド|脆弱性|"
-    r"인텔|엔클레이브|암호|기밀|보안|프로세서|메모리|증명|가상|클라우드|취약점")
+    r"インテル|エンクレーブ|暗号(?!資産|通貨)|機密|セキュア|プロセッサ|メモリ|アテステーション|"
+    r"仮想(?!通貨|資産)|クラウド|脆弱性|"
+    r"인텔|엔클레이브|암호(?!화폐|자산)|기밀|보안|프로세서|메모리|증명|가상(?!자산|화폐|통화)|클라우드|취약점")
 _ENCLAVE_CONTEXT_RE = re.compile(
     rf"{_WB}(?:{_CONTEXT_TERMS}|(?-i:SGX)){_WE}|{_CONTEXT_TERMS_JA}", re.IGNORECASE)
 _SGX_RE = re.compile(rf"{_WB}SGX{_WE}")
@@ -2020,21 +2067,41 @@ _SEV_CONTEXT_RE = re.compile(
     rf"{_WB}(?:AMD|EPYC|SNP|(?-i:TEEs?|TDX|SGX|CCA)|confidential|encrypt\w*|"
     r"attest\w*|enclaves?|VMs?|guests?|hypervisors?|virtuali[sz]\w*|KVM|QEMU|"
     rf"memory|firmware|kernel|Linux|CPUs?|processors?|vulnerab\w*){_WE}|"
-    r"機密|暗号|仮想|メモリ|プロセッサ|脆弱性|기밀|암호|가상|메모리|프로세서|취약점",
+    r"機密|暗号(?!資産|通貨)|仮想(?!通貨|資産)|メモリ|プロセッサ|脆弱性|기밀|암호(?!화폐|자산)|가상(?!자산|화폐|통화)|메모리|프로세서|취약점",
     re.IGNORECASE)
 # 'TDX' is also the Korean digital telephone exchange (TDX-1, 1986), which
 # turns up in telecom history pieces (KT, ETRI). Bare TDX needs Intel or
 # virtualisation context close by, like SEV; "TDX Connect" and "TDX-IO"
 # always count.
 _TDX_RE = re.compile(rf"{_WB}TDX(?!-[A-Za-z])s?{_WE}")
+_TDX_EXCHANGE_RE = re.compile(
+    r"교환기|交換機|telephone\s+exchange|switching\s+system", re.IGNORECASE)
 _TDX_CONTEXT_RE = re.compile(
     rf"{_WB}(?:Intel|Xeon|(?-i:TEEs?|SEV|SGX|CCA)|trust\s+domains?|confidential|"
     r"encrypt\w*|attest\w*|enclaves?|VMs?|guests?|hypervisors?|virtuali[sz]\w*|"
     rf"KVM|QEMU|memory|firmware|kernel|Linux|CPUs?|GPUs?|processors?|cloud|"
     rf"vulnerab\w*){_WE}|"
-    r"インテル|機密|暗号|仮想|メモリ|プロセッサ|脆弱性|クラウド|"
-    r"인텔|제온|기밀|암호|가상|메모리|프로세서|취약점|클라우드",
+    r"インテル|機密|暗号(?!資産|通貨)|仮想(?!通貨|資産)|メモリ|プロセッサ|脆弱性|クラウド|"
+    r"인텔|제온|기밀|암호(?!화폐|자산)|가상(?!자산|화폐|통화)|메모리|프로세서|취약점|클라우드",
     re.IGNORECASE)
+
+
+# 秘密計算 ("secret computation") is the Japanese umbrella term for TEEs, MPC
+# and homomorphic encryption alike. Acompany and EAGLYS use it for their CC
+# work, but most hits are MPC / secret-sharing news (ZenmuTech, Resonac) with
+# no TEE in sight. It counts only with TEE or hardware context close by, or
+# next to one of those two members. Bare 機密 ("confidential data"), 暗号
+# and クラウド are deliberately absent: MPC write-ups use them all the time.
+_HIMITSU_KEISAN_RE = re.compile(r"秘密[\s・]*計算")
+_HIMITSU_KEISAN_CONTEXT_RE = re.compile(
+    rf"{_WB}(?:TEEs?|SGX|TDX|SEV|CCA|TrustZone|Nitro|enclaves?|attest\w*|"
+    rf"confidential|CPUs?|GPUs?|Intel|AMD|NVIDIA|Arm|Acompany|EAGLYS){_WE}|"
+    r"信頼できる実行環境|信頼された実行環境|信頼実行環境|トラステッド|エンクレーブ|"
+    r"アテステーション|構成証明|機密コンピューティング|機密VM|機密仮想|"
+    r"コンフィデンシャル|ハードウェア|プロセッサ|インテル|エヌビディア|"
+    r"アカンパニー|イーグリス",
+    re.IGNORECASE)
+_HIMITSU_KEISAN_CONTEXT_CHARS = 120
 
 
 # Package names in distribution advisory lists ("aws-nitro-enclaves-cli" in
@@ -2045,12 +2112,12 @@ _TDX_CONTEXT_RE = re.compile(
 _PACKAGE_NAME_RE = re.compile(r"(?<![\w/.-])[a-z0-9]+(?:-[a-z0-9]+){2,}(?![\w/-])")
 
 
-def _drop_without_context(word_re, context_re, text):
+def _drop_without_context(word_re, context_re, text, chars=None):
     """Remove each *word_re* match that has no *context_re* match close by."""
+    chars = _ENCLAVE_CONTEXT_CHARS if chars is None else chars
     return word_re.sub(
         lambda m: m.group(0) if context_re.search(
-            text, max(0, m.start() - _ENCLAVE_CONTEXT_CHARS),
-            m.end() + _ENCLAVE_CONTEXT_CHARS) else "",
+            text, max(0, m.start() - chars), m.end() + chars) else "",
         text)
 
 
@@ -2088,6 +2155,11 @@ def keyword_match(text, keywords, lang="en"):
     # Exclude non-Confidential Computing uses of 'enclave' or other terms
     exclude_patterns = [
         rf"{_WB}buick\s+enclave(s)?{_WE}",
+        # 'confidential' describing the data an AI service holds, not
+        # Confidential AI: "access of confidential AI user data"
+        rf"{_WB}confidential\s+AI\s+(?:(?:user|users'|customer|chat|training)\s+)?"
+        rf"(?:data|information|records|conversations|chats|logs|prompts|files|"
+        rf"documents|details){_WE}",
         # 'SGX' is also the Singapore Exchange ticker/venue, not Intel SGX
         rf"{_WB}(?:on|listed\s+on)\s+(?:the\s+)?SGX{_WE}",
         rf"{_WB}SGX\s*[-:]\s*(?:listed|quoted|mainboard|catalist){_WE}",
@@ -2126,7 +2198,14 @@ def keyword_match(text, keywords, lang="en"):
     cleaned_text = _drop_without_context(_SGX_RE, _SGX_CONTEXT_RE, cleaned_text)
     cleaned_text = _SEV_SEVERITY_RE.sub("", cleaned_text)
     cleaned_text = _drop_without_context(_SEV_RE, _SEV_CONTEXT_RE, cleaned_text)
+    # Text about the Korean TDX telephone exchange (전전자교환기, ETRI's
+    # history pieces) also mentions memory chips and the like, which pass for
+    # context: drop bare TDX there altogether, as with SGX above.
+    if _TDX_EXCHANGE_RE.search(text):
+        cleaned_text = _TDX_RE.sub("", cleaned_text)
     cleaned_text = _drop_without_context(_TDX_RE, _TDX_CONTEXT_RE, cleaned_text)
+    cleaned_text = _drop_without_context(_HIMITSU_KEISAN_RE, _HIMITSU_KEISAN_CONTEXT_RE,
+                                         cleaned_text, _HIMITSU_KEISAN_CONTEXT_CHARS)
 
     squeezed = _SQUEEZE_RE.sub("", cleaned_text) if lang in _SPACELESS_LANGS else None
     for kw in keywords:
@@ -2600,6 +2679,8 @@ def main():
         read_only=store_disk_full(args)).load()
     crawl_time = datetime.now(timezone.utc).replace(microsecond=0)
     needs_text = []  # entries to check against their full article text
+    stale_cutoff = start_dt - timedelta(days=STALE_STORY_DAYS)
+    older_entries = []  # long-past entries, to spot old stories re-dated
 
     def _record(item, haystack, author):
         """File a matched entry under by-member, about-member or neither."""
@@ -2662,6 +2743,10 @@ def main():
 
             pub = entry_datetime(entry)
             if pub and _outside_window(pub, start_dt, end_dt, webfeed_end_cutoff):
+                if pub < stale_cutoff:
+                    older_entries.append({"title": entry.get("title", ""),
+                                          "url": entry.get("link", ""),
+                                          "published": pub.strftime("%Y-%m-%d")})
                 continue
 
             title = entry.get("title", "")
@@ -2844,6 +2929,14 @@ def main():
                              args.translations_cache)
         if n:
             print(f"Translated {n} titles into English.", file=sys.stderr)
+
+    categorized, resurfaced = drop_resurfaced_stories(categorized, older_entries)
+    for article, old in resurfaced:
+        print(f"  resurfaced: {article['title'][:90]!r} = {old['title'][:60]!r} "
+              f"({old['published']})", file=sys.stderr)
+    if resurfaced:
+        print(f"Dropped {len(resurfaced)} old stories re-dated into the window.",
+              file=sys.stderr)
 
     # Deduplicate articles before clustering
     if not args.no_dedup:

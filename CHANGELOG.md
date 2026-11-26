@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Re-dated old stories
+- Google News sometimes re-dates an old story into the window (HPCwire's
+  copy of OPAQUE's February Series B came through dated 2026-11-20). An
+  in-window article is now dropped when a feed entry published at least
+  `STALE_STORY_DAYS` (60) days before the window has a similar title
+  (Jaccard >= 0.6) sharing a figure other than a year ("$24M", "300m").
+  Each drop is logged as `resurfaced:`. It only works when some feed still
+  lists an older copy with its real date: the entry store keeps 35 days of
+  sightings, and article pages can't be read for their own dates. Against
+  four weeks of stored entries (16,000 in-window) it dropped only the
+  OPAQUE story.
+
+### Keyword matching
+- 秘密計算 ("secret computation") now counts in Japanese articles only
+  with TEE or hardware context within 120 characters (TEE, SGX/TDX/SEV,
+  エンクレーブ, アテステーション, 信頼できる実行環境, ハードウェア, CPU/GPU, Intel/AMD/
+  NVIDIA/Arm) or next to Acompany / EAGLYS. The term also covers MPC and
+  homomorphic encryption, and pure MPC news (ZenmuTech, five articles in
+  November) was getting into editions.
+- "confidential AI" no longer matches when it describes data an AI service
+  holds ("confidential AI user data", "... chat logs", "... documents"):
+  a MiniMax data-access story was getting in on that phrase alone.
+- Crypto terms no longer count as computing context for bare TDX, SGX, SEV
+  and enclave: 가상자산/가상화폐/가상통화 and 암호화폐/암호자산 (Korean),
+  仮想通貨/仮想資産 and 暗号資産/暗号通貨 (Japanese) were read as "virtual" and
+  "encryption". A ZDNet Korea Bitcoin story quoting the founder of TDX
+  Strategies, a crypto trading firm, got in that way.
+- Bare TDX no longer counts in text about a telephone exchange (교환기,
+  交換機, "telephone exchange", "switching system"). An ETRI 50th
+  anniversary piece naming the TDX exchange next to "memory semiconductors"
+  passed the context check.
+
 ## 2.12.1 — 2026-11-19
 
 ### Cleanup

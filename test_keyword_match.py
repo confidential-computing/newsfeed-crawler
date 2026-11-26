@@ -66,6 +66,14 @@ class TestAcronyms(unittest.TestCase):
                      "Fortanix announces Confidential AI for Kubernetes"]:
             self.assertTrue(keyword_match(text, KEYWORDS), text)
 
+    def test_confidential_ai_data_does_not_match(self):
+        for text in ["MiniMax linked to unauthorized access of confidential AI user data - report",
+                     "Staff pasted confidential AI chat logs into a forum"]:
+            self.assertFalse(keyword_match(text, KEYWORDS), text)
+        for text in ["Confidential AI for enterprise", "confidential AI workloads on NVIDIA",
+                     "confidential AI protects user data in use"]:
+            self.assertTrue(keyword_match(text, KEYWORDS), text)
+
     def test_singapore_exchange_sgx_does_not_match(self):
         self.assertFalse(keyword_match("Shares listed on SGX rose 3%", KEYWORDS))
         self.assertFalse(keyword_match(
@@ -195,8 +203,21 @@ class TestJapanese(unittest.TestCase):
                      "コンフィデンシャル コンピューティングの導入",
                      "コンフィデンシャルコンピューティングの導入",
                      "機密コンピューティングを提供", "信頼できる実行環境（TEE）",
-                     "秘密計算サービスを開始", "ｺﾝﾌｨﾃﾞﾝｼｬﾙｺﾝﾋﾟｭｰﾃｨﾝｸﾞ"]:
+                     "TEEを使った秘密計算サービスを開始", "ｺﾝﾌｨﾃﾞﾝｼｬﾙｺﾝﾋﾟｭｰﾃｨﾝｸﾞ"]:
             self.assertTrue(self.ja(text), text)
+
+    def test_himitsu_keisan_needs_tee_or_member_context(self):
+        for text in ["ハードウェアベースの秘密計算を提供",
+                     "Acompany、秘密計算の新製品を発表",
+                     "イーグリスが秘密計算エンジンを提供",
+                     "エンクレーブ内で秘密計算を実行"]:
+            self.assertTrue(self.ja(text), text)
+        # MPC / secret-sharing news with no TEE in sight
+        for text in ["ＺｅｎｍｕＴｅｃｈ[338A]：「話しかけるだけ」で専門知識がなくても"
+                     "秘密計算を使える研究データ基盤を開発",
+                     "レゾナックとZenmuTech、秘密計算活用で物性予測誤差を約78％減少",
+                     "機密データを生かす「秘密計算」の可能性　暗号化したままクラウドで分析"]:
+            self.assertFalse(self.ja(text), text)
 
     def test_bare_sgx_needs_context(self):
         self.assertTrue(self.ja("インテルSGXのエンクレーブ"))
@@ -230,6 +251,20 @@ class TestKorean(unittest.TestCase):
         self.assertFalse(self.ko("싱가포르 거래소(SGX)에 상장"))
         self.assertFalse(self.ko("SGX 실적 발표"))
         self.assertTrue(self.ko("인텔 SGX 취약점"))
+
+    def test_tdx_telephone_exchange_with_memory_nearby(self):
+        text = ("국산 전전자교환기(TDX)와 메모리 반도체, 세계 최초 코드분할다중접속(CDMA) "
+                "이동통신 상용화 등 국가 기술자립의 역사")
+        self.assertFalse(keyword_match(text, KEYWORDS, "ko"))
+
+    def test_crypto_terms_are_not_computing_context(self):
+        # 가상자산 (crypto assets) and 암호화폐 (cryptocurrency) are not "virtual"
+        # and "encryption": TDX Strategies is a crypto trading firm.
+        text = ("가상자산 시장 유동성 감소가 비트코인 약세에 더 큰 영향을 미쳤다는 분석이다."
+                "딕 로 TDX스트래티지스 설립자는 암호화폐 시장을 짚었다")
+        self.assertFalse(keyword_match(text, KEYWORDS, "ko"))
+        self.assertFalse(keyword_match("仮想通貨と暗号資産の市場でTDXストラテジーズが", KEYWORDS, "ja"))
+        self.assertTrue(keyword_match("인텔 TDX 기반 가상머신", KEYWORDS, "ko"))
 
     def test_unrelated_korean_text_does_not_match(self):
         self.assertFalse(self.ko("새 스마트폰이 출시되었다"))
