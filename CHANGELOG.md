@@ -16,7 +16,7 @@
 
 ### Keyword matching
 - "confidential AI" no longer counts in trade-secret and leak stories
-  (theft, stolen, lawsuit, court, leak, espionage... within 150
+  (theft, stolen, lawsuit, court, accused, alleged, leak... within 150
   characters) or for private policy talks ("confidential AI copyright
   talks", "... negotiations", "... memo"), unless the text also has a
   confidential computing term (TEE, enclave, attestation, SGX/TDX/SEV,

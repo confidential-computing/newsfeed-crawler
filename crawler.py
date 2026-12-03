@@ -2061,7 +2061,7 @@ _CONF_AI_RE = re.compile(rf"{_WB}confidential\s+AI{_WE}", re.IGNORECASE)
 _CONF_AI_SECRET_CHARS = 150
 _CONF_AI_SECRET_RE = re.compile(
     rf"{_WB}(?:trade[\s-]secrets?|misappropriat\w*|theft|thefts|steal\w*|stole|stolen|"
-    rf"lawsuits?|sued|sues|suing|court|leak\w*|poach\w*|espionage|exfiltrat\w*|"
+    rf"lawsuits?|sued|sues|suing|court|accus\w*|alleg\w*|leak\w*|poach\w*|espionage|exfiltrat\w*|"
     rf"smuggl\w*){_WE}", re.IGNORECASE)
 # ... and private talks or papers about AI policy: "Inside Labor's
 # confidential AI copyright talks". Also only without confidential computing

@@ -77,7 +77,9 @@ class TestAcronyms(unittest.TestCase):
     def test_confidential_ai_trade_secrets_does_not_match(self):
         for text in ["OpenAI Takes Apple to Court Over Alleged Theft of Confidential AI Technology - The420",
                      "Engineer charged with stealing confidential AI research for a rival",
-                     "Leaked confidential AI roadmap shows new models"]:
+                     "Leaked confidential AI roadmap shows new models",
+                     "OpenAI Accuses Apple Of Obtaining Confidential AI Device Information, "
+                     "Pressuring Suppliers - Forbes Middle East"]:
             self.assertFalse(keyword_match(text, KEYWORDS), text)
         for text in ["Confidential AI startup sued over patents uses Intel TDX enclaves",
                      "Fortanix launches confidential AI technology",
