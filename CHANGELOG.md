@@ -15,6 +15,17 @@
   OPAQUE story.
 
 ### Keyword matching
+- "confidential AI" no longer counts in trade-secret and leak stories
+  (theft, stolen, lawsuit, court, leak, espionage... within 150
+  characters) or for private policy talks ("confidential AI copyright
+  talks", "... negotiations", "... memo"), unless the text also has a
+  confidential computing term (TEE, enclave, attestation, SGX/TDX/SEV,
+  confidential computing/VM/GPU). An OpenAI v Apple trade-secrets story and
+  a piece on Australian AI copyright talks got into the 2026-12-03 edition.
+- "Secure Enclave program" (US CHIPS Act funding for Intel's defence chip
+  production) no longer counts as an enclave: Intel and semiconductor
+  wording passed as computing context, letting a Trump/Nvidia stake story
+  in. Apple's Secure Enclave still matches.
 - 秘密計算 ("secret computation") now counts in Japanese articles only
   with TEE or hardware context within 120 characters (TEE, SGX/TDX/SEV,
   エンクレーブ, アテステーション, 信頼できる実行環境, ハードウェア, CPU/GPU, Intel/AMD/

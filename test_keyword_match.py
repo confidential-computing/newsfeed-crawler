@@ -74,6 +74,28 @@ class TestAcronyms(unittest.TestCase):
                      "confidential AI protects user data in use"]:
             self.assertTrue(keyword_match(text, KEYWORDS), text)
 
+    def test_confidential_ai_trade_secrets_does_not_match(self):
+        for text in ["OpenAI Takes Apple to Court Over Alleged Theft of Confidential AI Technology - The420",
+                     "Engineer charged with stealing confidential AI research for a rival",
+                     "Leaked confidential AI roadmap shows new models"]:
+            self.assertFalse(keyword_match(text, KEYWORDS), text)
+        for text in ["Confidential AI startup sued over patents uses Intel TDX enclaves",
+                     "Fortanix launches confidential AI technology",
+                     "Court ruling aside, confidential AI on confidential computing GPUs grows"]:
+            self.assertTrue(keyword_match(text, KEYWORDS), text)
+
+    def test_confidential_ai_talks_does_not_match(self):
+        self.assertFalse(keyword_match(
+            "Inside Labor’s confidential AI copyright talks - The Saturday Paper", KEYWORDS))
+        self.assertTrue(keyword_match(
+            "Confidential AI talks at KubeCon: TEEs and attestation for GPUs", KEYWORDS))
+
+    def test_secure_enclave_program_does_not_match(self):
+        self.assertFalse(keyword_match(
+            "$3.2 billion from the Secure Enclave program, which supports secure "
+            "semiconductor production at Intel", KEYWORDS))
+        self.assertTrue(keyword_match("Apple's Secure Enclave stores the keys", KEYWORDS))
+
     def test_singapore_exchange_sgx_does_not_match(self):
         self.assertFalse(keyword_match("Shares listed on SGX rose 3%", KEYWORDS))
         self.assertFalse(keyword_match(

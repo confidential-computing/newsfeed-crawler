@@ -2053,6 +2053,27 @@ _CONTEXT_TERMS_JA = (
     r"인텔|엔클레이브|암호(?!화폐|자산)|기밀|보안|프로세서|메모리|증명|가상(?!자산|화폐|통화)|클라우드|취약점")
 _ENCLAVE_CONTEXT_RE = re.compile(
     rf"{_WB}(?:{_CONTEXT_TERMS}|(?-i:SGX)){_WE}|{_CONTEXT_TERMS_JA}", re.IGNORECASE)
+# 'Confidential AI' also means secret AI work in trade-secret and leak
+# stories ("OpenAI Takes Apple to Court Over Alleged Theft of Confidential AI
+# Technology"). With legal or theft wording close by and no confidential
+# computing term anywhere in the text, the phrase doesn't count.
+_CONF_AI_RE = re.compile(rf"{_WB}confidential\s+AI{_WE}", re.IGNORECASE)
+_CONF_AI_SECRET_CHARS = 150
+_CONF_AI_SECRET_RE = re.compile(
+    rf"{_WB}(?:trade[\s-]secrets?|misappropriat\w*|theft|thefts|steal\w*|stole|stolen|"
+    rf"lawsuits?|sued|sues|suing|court|leak\w*|poach\w*|espionage|exfiltrat\w*|"
+    rf"smuggl\w*){_WE}", re.IGNORECASE)
+# ... and private talks or papers about AI policy: "Inside Labor's
+# confidential AI copyright talks". Also only without confidential computing
+# terms in the text, so conference talks on confidential AI still count.
+_CONF_AI_TALKS_RE = re.compile(
+    rf"{_WB}confidential\s+AI\s+(?:[\w-]+\s+)?(?:talks|negotiations|discussions|"
+    rf"meetings?|briefings?|memos?|deals?|consultations?|submissions?){_WE}",
+    re.IGNORECASE)
+_CONF_AI_CC_RE = re.compile(
+    rf"{_WB}(?:confidential\s+comput\w*|trusted\s+execution|enclaves?|attestation|"
+    rf"confidential\s+(?:VM|container|GPU|inference)s?|(?-i:TEEs?|SGX|TDX|SEV(?:-SNP)?|CCA)){_WE}",
+    re.IGNORECASE)
 _SGX_RE = re.compile(rf"{_WB}SGX{_WE}")
 _SGX_CONTEXT_RE = re.compile(
     rf"{_WB}(?:{_CONTEXT_TERMS}|enclaves?|Linux|drivers?|side[\s-]channel|"
@@ -2160,6 +2181,10 @@ def keyword_match(text, keywords, lang="en"):
         rf"{_WB}confidential\s+AI\s+(?:(?:user|users'|customer|chat|training)\s+)?"
         rf"(?:data|information|records|conversations|chats|logs|prompts|files|"
         rf"documents|details){_WE}",
+        # The US Secure Enclave program (CHIPS Act funding for trusted
+        # defence chip production, mostly Intel), not a TEE
+        rf"{_WB}Secure\s+Enclave\s+(?:program(?:me)?|initiative|funding|grants?|awards?|"
+        rf"contracts?|money){_WE}",
         # 'SGX' is also the Singapore Exchange ticker/venue, not Intel SGX
         rf"{_WB}(?:on|listed\s+on)\s+(?:the\s+)?SGX{_WE}",
         rf"{_WB}SGX\s*[-:]\s*(?:listed|quoted|mainboard|catalist){_WE}",
@@ -2175,6 +2200,15 @@ def keyword_match(text, keywords, lang="en"):
     cleaned_text = text
     for pattern in exclude_patterns:
         cleaned_text = re.sub(pattern, "", cleaned_text, flags=re.IGNORECASE)
+
+    # 'Confidential AI' in trade-secret/leak stories means secret AI work.
+    if not _CONF_AI_CC_RE.search(text):
+        cleaned_text = _CONF_AI_TALKS_RE.sub("", cleaned_text)
+        cleaned_text = _CONF_AI_RE.sub(
+            lambda m: "" if _CONF_AI_SECRET_RE.search(
+                cleaned_text, max(0, m.start() - _CONF_AI_SECRET_CHARS),
+                m.end() + _CONF_AI_SECRET_CHARS) else m.group(0),
+            cleaned_text)
 
     # If the text is clearly about the Singapore Exchange, drop bare 'SGX' too
     if re.search(r"singapore\s+exchange|シンガポール取引所|싱가포르\s*거래소", text,
